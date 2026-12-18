@@ -13,7 +13,6 @@ from enum import Enum
 import ruamel
 from ruamel.yaml import YAML
 
-
 # ##############################################################
 # Constants and default values
 # Adjust with care...
@@ -330,6 +329,7 @@ ruamel.yaml.representer.RoundTripRepresenter.ignore_aliases = lambda x, y: True
 
 yaml = YAML(typ="safe", pure=True)
 yaml.default_flow_style = False
+# yaml.sort_base_mapping_type_on_output = False
 
 init_logger = logging.getLogger(__name__)
 init_logger.setLevel(logging.WARNING)

@@ -8,7 +8,6 @@ from typing import Tuple
 
 from PIL import ImageColor
 
-
 logger = logging.getLogger(__name__)
 
 

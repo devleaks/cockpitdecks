@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 #
 #
 NO_ICON = "no-icon"
-VU = "VU"  # virtual unit code number
+VU = "vu"  # virtual panel/unit code number (https://www.aviationhunt.com/airbus-a320-vu-panels/)
 
 
 class IconBase(Representation):
@@ -45,8 +45,9 @@ class IconBase(Representation):
         if self._config.get(CONFIG_KW.LABEL.value) is not None:
             self._label = TextWithVariables(owner=button, config=self._config, prefix=CONFIG_KW.LABEL.value)
 
-        self.label_vu = self._config.get(VU.lower())
-        self.label_vu_position = self._config.get("vu-position", "tr")  # t/b, l/r
+        self._vu = None
+        if self._config.get(VU) is not None:
+            self._vu = TextWithVariables(owner=button, config=self._config, prefix=VU)
 
         self.cockpit_color = button.get_attribute("cockpit-color")
         self.cockpit_color = convert_color(self.cockpit_color)
@@ -168,7 +169,8 @@ class IconBase(Representation):
         #     s = round(0.1 * image.width)   # size
         #     pologon = ( (c1, image.height-c1), (c1, image.height-c1-s), (c1+s, image.height-c1), ((c1, image.height-c1)) )  # lower left corner
         #     draw.polygon(pologon, fill="orange", outline="white")
-
+        if self._vu is not None:
+            image = self.overlay_text_new(image, self._vu)
         return self.overlay_text_new(image, self._label)
 
     def overlay_text_new(self, image, text: TextWithVariables):
@@ -213,20 +215,20 @@ class IconBase(Representation):
         # logger.debug(f"position {(w, h)}")
         ls = text.line_spacing if hasattr(text, "line_spacing") else 4
         draw.multiline_text((w, h), text=message, font=font, anchor=p + "m", align=a, fill=text.color, spacing=ls)  # (image.width / 2, 15)
-        # VU label, use same font as label above, force cyan color, placed in top right of image
-        if text.prefix == CONFIG_KW.LABEL.value and self.label_vu is not None:
-            txt = str(self.label_vu) + VU
-            y = inside + text_size
-            if "b" in self.label_vu_position:
-                y = image.height - inside - text_size
-            x = image.width - inside
-            a = "r"
-            t = "rb"
-            if "l" in self.label_vu_position[1]:
-                x = inside
-                a = "l"
-                t = "lb"
-            draw.text((x, y), text=txt, font=font, anchor=t, align=a, fill="cyan")
+        # # VU label, use same font as label above, force cyan color, placed in top right of image
+        # if text.prefix == CONFIG_KW.LABEL.value and self.label_vu is not None:
+        #     txt = str(self.label_vu) + VU.upper()
+        #     y = inside + text_size
+        #     if "b" in self.label_vu_position:
+        #         y = image.height - inside - text_size
+        #     x = image.width - inside
+        #     a = "r"
+        #     t = "rb"
+        #     if "l" in self.label_vu_position[1]:
+        #         x = inside
+        #         a = "l"
+        #         t = "lb"
+        #     draw.text((x, y), text=txt, font=font, anchor=t, align=a, fill="cyan")
         return image
 
     def clean(self):
@@ -437,9 +439,9 @@ class IconColor(IconBase):
     def __init__(self, button: "Button"):
         IconBase.__init__(self, button=button)
 
-        self.icon_color = self.get_attribute("icon-color")
+        self.icon_color = self.get_attribute("color")
         self.icon_color = convert_color(self.icon_color)
-        self.icon_texture = self.get_attribute("icon-texture")
+        self.icon_texture = self.get_attribute("texture")
 
     def get_image_for_icon(self):
         return self.button.deck.create_icon_for_key(index=self.button.index, colors=self.icon_color, texture=self.icon_texture)

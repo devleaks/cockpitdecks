@@ -10,7 +10,6 @@ from cockpitdecks.resources.validator.schemas.activations import ACTIVATION_ATTR
 from cockpitdecks.resources.validator.schemas.representations import REPRESENTATION_NAMES, REPRESENTATION_ATTRIBUTES
 from cockpitdecks.constant import yaml
 
-
 yaml.sort_base_mapping_type_on_output = False
 
 logger = logging.getLogger(__name__)
@@ -30,13 +29,13 @@ def yaml_schema(schema: dict) -> str:
 class ConfigFileValidator(cerberus.Validator):
 
     def __init__(self):
-        base_dir = os.path.abspath(os.path.dirname(__file__))
+        base_dir = os.path.join(os.path.abspath(os.path.dirname(__file__)), "resources", "validator", "schemas")
         for f in ["aircraft-config", "decktype", "layout-config", "page-config"]:
             fn = os.path.join(base_dir, f + ".yaml")
             with open(fn, "r") as fp:
                 schema = yaml.load(fp)
                 cerberus.schema_registry.add(f, schema)
-        logger.info(f"{type(self).__name__} loaded configuration file validation schemas {','.join(cerberus.schema_registry.all().keys())}")
+        logger.info(f"{type(self).__name__} loaded configuration file validation schemas {', '.join(cerberus.schema_registry.all().keys())}.")
 
     def validate(self, config, schema: str) -> bool:
         if schema == "page":
@@ -46,6 +45,7 @@ class ConfigFileValidator(cerberus.Validator):
             return self.validate(page, "page-config")
         v = cerberus.Validator(schema=schema)
         return v.validate(config)
+
 
 class ButtonValidator(cerberus.Validator):
 
@@ -62,9 +62,8 @@ class ButtonValidator(cerberus.Validator):
         cerberus.Validator.types_mapping["sound"] = cerberus.TypeDefinition("sound", (str), ())
 
         # Experimental:
-        cerberus.schema_registry.add("button", SCHEMA_BUTTON)
-        logger.info(f"{type(self).__name__} loaded button validation schemas {','.join(cerberus.schema_registry.all().keys())}")
-
+        # cerberus.schema_registry.add("button", SCHEMA_BUTTON)
+        # logger.info(f"{type(self).__name__} loaded button validation schemas {', '.join(cerberus.schema_registry.all().keys())}.")
         # self.do_once()
 
     def guess_activation_type(self, config):
@@ -171,6 +170,10 @@ class ButtonValidator(cerberus.Validator):
         #         button_representation = {representation: button_config[representation]}
         #         # print(">>>", button_representation)
         #         # At one point, rewrite all representation schema like representayion_name: dict
+
+        if len(representation_schema) == 0:
+            logger.warning(f"button config {button_full_name} REPRESENTATION has no schema")
+            return True
 
         try:
             v3 = cerberus.Validator(schema=representation_schema)

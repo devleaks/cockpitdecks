@@ -11,9 +11,8 @@ import threading
 import pickle
 import json
 import itertools
-import re
 
-from queue import Queue
+from queue import Empty, Queue
 from typing import Dict, Tuple, Set
 from datetime import datetime
 
@@ -607,6 +606,7 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
         self.event_loop_run = False
         self.event_loop_thread = None
         self.event_queue = Queue()
+        self.update_event_queue = Queue()
 
         # Simulator
         self._simulator_name = environ.get(ENVIRON_KW.SIMULATOR_NAME.value)
@@ -1305,7 +1305,7 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
         self.load_sounds()
         self.load_fonts()
         self.load_defaults()
-        self.load_observables()
+        # self.load_observables()
         self.load_deck_types()
 
     def load_deck_types(self):
@@ -1990,7 +1990,17 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
         last_ts = 0
 
         while self.event_loop_run:
-            e = self.event_queue.get()  # blocks infinitely here
+            # print("RUN")
+            try:
+                e = self.event_queue.get_nowait()
+                # print("INTERACTION")
+            except Empty:
+                try:
+                    e = self.update_event_queue.get(timeout=2)
+                    self.inc("event_count_" + e.dataref_path)
+                    # print(f"*** {e.dataref_path} {self.event_queue.qsize()} / {self.update_event_queue.qsize()}")
+                except Empty:
+                    continue
 
             if type(e) is str:
                 if e == "terminate":
@@ -2011,15 +2021,16 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
                 continue
 
             try:
-                logger.debug(f"doing {e}..")
+                logger.debug(f"executing {e}..")
                 self.inc("event_count_" + type(e).__name__)
                 if EVENTLOGFILE is not None and (LOG_SIMULATOR_VARIABLE_EVENTS or not isinstance(e, SimulatorEvent)) and not e.is_replay():
                     # we do not enqueue events that are replayed
                     event_logger.info(e.to_json())
                 e.run(just_do_it=True)
-                logger.debug("..done without error")
+                # print(f"*** time {round(e.duration, 4)}")
+                logger.debug("..executed without error")
             except:
-                logger.warning("..done with error", exc_info=True)
+                logger.warning("..executed with error", exc_info=True)
 
         logger.debug(".. event loop ended")
 

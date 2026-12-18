@@ -12,12 +12,17 @@ define git_one
     (cd  ../$1; git status)
 endef
 
+# a339dev
 
-all: a339dev
+all: f8x
 
 validate:
 	clear
 	@python cd.py aircrafts/ToLiss\ A339 -p $(ALL_PACKAGES)
+
+f8x:
+	clear
+	@cockpitdecks-cli aircrafts/FA8X -p $(ALL_PACKAGES)
 
 a339dev:
 	clear

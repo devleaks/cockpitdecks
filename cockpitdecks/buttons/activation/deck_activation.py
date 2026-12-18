@@ -13,7 +13,6 @@ from cockpitdecks.resources.intvariables import COCKPITDECKS_INTVAR
 from cockpitdecks.resources.validator.schemas.activations import SCHEMA_COMMANDS, SCHEMA_COMMAND_WITH_MACRO, SCHEMA_PUSH_AUTOREPEAT, SCHEMA_COMMAND_BLOCK
 from .activation import Activation
 
-
 logger = logging.getLogger(__name__)
 # from cockpitdecks import SPAM
 # logger.setLevel(SPAM_LEVEL)
@@ -324,29 +323,35 @@ class OnOff(DeckActivation):
             return False
         return super().is_valid()
 
-    def is_on(self):
+    def _set_value(self):
+        # set self.onoff_current_value
         value = self.button.value
         if value is not None:
             if type(value) in [dict, tuple]:  # gets its value from internal state
-                self.onoff_current_value = not self.onoff_current_value if self.onoff_current_value is not None else False
+                logger.debug(f"button {self.button_name} has several values ({value}), set to False")
+                self.onoff_current_value = False
             elif type(value) is bool:
+                logger.debug(f"button {self.button_name} is boolean ({value})")
                 self.onoff_current_value = value
+            elif self.button.has_option("modulo"):
+                logger.debug(f"button {self.button_name} has option modulo ({self.activation_count})")
+                self.onoff_current_value = self.activation_count % 2 == 1
             elif type(value) in [int, float]:
                 value = int(value)
-                if self.button.has_option("modulo"):
-                    self.onoff_current_value = value % 2 == 1
-                else:  # option bool or binary
-                    self.onoff_current_value = value != 0
-            else:
-                logger.debug(f"button {self.button_name} has special value ({value}), using internal state")
-                self.onoff_current_value = self.activation_count % 2 == 1
-            logger.debug(f"button {self.button_name} is {self.onoff_current_value}")
-        else:
+                self.onoff_current_value = value != 0
+                logger.debug(f"button {self.button_name} is {self.onoff_current_value} from value={value}")
+        else:  # like modulo
             self.onoff_current_value = self.activation_count % 2 == 1
-            logger.debug(f"button {self.button_name} is {self.onoff_current_value} from internal state")
-        return self.onoff_current_value
+            logger.debug(f"button {self.button_name} is {self.onoff_current_value} from internal state {self.activation_count}")
 
-    def is_off(self):
+    def is_on(self) -> bool:
+        # returns self.onoff_current_value
+        if self.onoff_current_value is not None:
+            return self.onoff_current_value
+        self._set_value()  # set on first call
+        return self.is_on()
+
+    def is_off(self) -> bool:
         return not self.is_on()
 
     def activate(self, event) -> bool:
@@ -355,11 +360,12 @@ class OnOff(DeckActivation):
         if not super().activate(event):
             return False
         if event.pressed:
+            self._set_value()
             if self.num_commands() > 1:
                 if self.is_off():
-                    self._commands[0].execute()
+                    self._commands[0].execute()  # command to set "on"
                 else:
-                    self._commands[1].execute()
+                    self._commands[1].execute()  # command to turn off
             # Update current value and write dataref if present
             self.onoff_current_value = not self.onoff_current_value
             # self.button.value = self.onoff_current_value  # update internal state
@@ -915,46 +921,33 @@ class EncoderOnOff(OnOff, EncoderProperties):
     def activate(self, event) -> bool:
         if not self.can_handle(event):
             return False
+
+        logger.debug(f"received {event}, dual={self.dual}, onoff={self.onoff_current_value}")
+
         if type(event) is PushEvent:
-            return super().activate(event)
+            return super().activate(event)  # super() = first one, OnOff()
 
         self.inc(COCKPITDECKS_INTVAR.ACTIVATION_COUNT.value)  # since super() not called
 
         if type(event) is EncoderEvent:
             if event.turned_clockwise:  # rotate clockwise
-                if self.is_on():
-                    if self.dual:
-                        self._commands[2].execute()
-                        self.inc(COCKPITDECKS_INTVAR.ACTIVATION_ON.value)
-                    else:
-                        self._commands[2].execute()
-                        self.inc(COCKPITDECKS_INTVAR.ACTIVATION_OFF.value)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_CLOCKWISE.value)
+                if self.dual and self.is_on():
+                    self._commands[4].execute()
+                    self.inc(COCKPITDECKS_INTVAR.ACTIVATION_ON.value)
                 else:
-                    if self.dual:
-                        self._commands[4].execute()
-                    else:
-                        self._commands[2].execute()
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_CLOCKWISE.value)
+                    self._commands[2].execute()
+                    self.inc(COCKPITDECKS_INTVAR.ACTIVATION_OFF.value)
+                self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value)
+                self.inc(COCKPITDECKS_INTVAR.ENCODER_CLOCKWISE.value)
             elif event.turned_counter_clockwise:  # rotate counter-clockwise
-                if self.is_on():
-                    if self.dual:
-                        self._commands[3].execute()
-                        self.inc(COCKPITDECKS_INTVAR.ACTIVATION_ON.value)
-                    else:
-                        self._commands[3].execute()
-                        self.inc(COCKPITDECKS_INTVAR.ACTIVATION_OFF.value)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value, -1)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_COUNTER_CLOCKWISE.value)
+                if self.dual and self.is_on():
+                    self._commands[5].execute()
+                    self.inc(COCKPITDECKS_INTVAR.ACTIVATION_ON.value)
                 else:
-                    if self.dual:
-                        self._commands[5].execute()
-                    else:
-                        self._commands[3].execute()
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value, -1)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_COUNTER_CLOCKWISE.value)
+                    self._commands[3].execute()
+                    self.inc(COCKPITDECKS_INTVAR.ACTIVATION_OFF.value)
+                self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value)
+                self.inc(COCKPITDECKS_INTVAR.ENCODER_COUNTER_CLOCKWISE.value)
             return True
 
         logger.warning(f"button {self.button_name}: {type(self).__name__} invalid event {event}")

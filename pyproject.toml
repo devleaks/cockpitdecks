@@ -26,13 +26,13 @@ classifiers = [
 requires-python = ">=3.10,<3.14"
 
 dependencies = [
-    "CairoSVG~=2.8.0",
+    "CairoSVG~=2.9",
     "Flask~=3.1.0",
     "jsonlines~=4.0.0",
-    "packaging~=25.0",
-    "pillow~=12.0",
+    "packaging~=26.0",
+    "pillow~=13.0",
     "py3rtree @ git+https://github.com/drwelby/py3rtree",
-    "ruamel.yaml~=0.18.8",
+    "ruamel.yaml~=0.19",
     "simple-websocket~=1.1.0",
     "usb-monitor~=1.23"
 ]

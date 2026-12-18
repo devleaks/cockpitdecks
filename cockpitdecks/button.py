@@ -804,7 +804,8 @@ class Button(VariableListener, SimulatorVariableValueProvider, StateVariableValu
         """
         # self.inc(COCKPITDECKS_INTVAR.BUTTON_CLEAN.value, cascade=False)
         self.previous_value = None  # this will provoke a refresh of the value on data reload
-        self._representation.clean()
+        if not self.mosaic:
+            self._representation.clean()
 
 
 class ButtonInstruction(Instruction):

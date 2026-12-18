@@ -1,5 +1,5 @@
-"""Load Cockpitdecks normally for operations other than using it
-"""
+"""Load Cockpitdecks normally for operations other than using it"""
+
 import sys
 import platform
 import os
@@ -336,6 +336,7 @@ def main():
     logger.info("..decks stopped")
 
     # os._exit(0)
+
 
 # Run if unwrapped
 if __name__ == "__main__":

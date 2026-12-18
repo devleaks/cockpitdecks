@@ -9,7 +9,6 @@ from cockpitdecks.simulator import SimulatorActivity, SimulatorActivityListener
 from cockpitdecks.instruction import MacroInstruction
 from cockpitdecks.value import Value
 
-
 logger = logging.getLogger(__name__)
 # logger.setLevel(logging.DEBUG)
 

@@ -7,7 +7,6 @@ import logging
 
 from cockpitdecks import ID_SEP, DECK_KW, DECK_FEEDBACK, DEFAULT_ATTRIBUTE_PREFIX, parse_options
 
-
 logger = logging.getLogger(__name__)
 # logger.setLevel(logging.DEBUG)
 
