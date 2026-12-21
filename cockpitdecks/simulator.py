@@ -586,7 +586,7 @@ class SimulatorEvent(Event):
 
     def enqueue(self):
         if self.sim is not None:
-            self.sim.cockpit.update_event_queue.put(self)
+            self.sim.cockpit.simulator_event_queue.put(self)
         else:
             logger.warning("no simulator")
 

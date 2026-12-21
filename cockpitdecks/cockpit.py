@@ -605,8 +605,8 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
         # Main event look
         self.event_loop_run = False
         self.event_loop_thread = None
-        self.event_queue = Queue()
-        self.update_event_queue = Queue()
+        self.event_queue = Queue()  # for deck events, interactions, etc.
+        self.simulator_event_queue = Queue()  # for events from simulator software: Variable updates, command executions, other events
 
         # Simulator
         self._simulator_name = environ.get(ENVIRON_KW.SIMULATOR_NAME.value)
@@ -1990,16 +1990,19 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
         last_ts = 0
 
         while self.event_loop_run:
-            # print("RUN")
+            # logger.debug("RUN")
             try:
                 e = self.event_queue.get_nowait()
-                # print("INTERACTION")
+                # logger.debug("INTERACTION")
             except Empty:
+                # logger.debug("NO INTERACTION")
                 try:
-                    e = self.update_event_queue.get(timeout=2)
+                    e = self.simulator_event_queue.get(timeout=2)
                     self.inc("event_count_" + e.dataref_path)
-                    # print(f"*** {e.dataref_path} {self.event_queue.qsize()} / {self.update_event_queue.qsize()}")
+                    # logger.debug("DATAREF")
+                    # logger.debug(f"*** {e.dataref_path} {self.event_queue.qsize()} / {self.simulator_event_queue.qsize()}")
                 except Empty:
+                    # logger.debug("NO UPDATE")
                     continue
 
             if type(e) is str:
@@ -2021,8 +2024,9 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
                 continue
 
             try:
-                logger.debug(f"executing {e}..")
-                self.inc("event_count_" + type(e).__name__)
+                n = type(e).__name__
+                logger.debug(f"executing {n}: {e}..")
+                self.inc("event_count_" + n)
                 if EVENTLOGFILE is not None and (LOG_SIMULATOR_VARIABLE_EVENTS or not isinstance(e, SimulatorEvent)) and not e.is_replay():
                     # we do not enqueue events that are replayed
                     event_logger.info(e.to_json())

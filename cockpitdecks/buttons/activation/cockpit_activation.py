@@ -42,7 +42,7 @@ class LoadPage(CockpitActivation):
 
     KW_BACKPAGE = "back"
 
-    SCHEMA = SCHEMA = CockpitActivation.SCHEMA | {
+    SCHEMA = CockpitActivation.SCHEMA | {
         "page": {"type": "string", "required": True, "meta": {"label": "Page", "default": "back"}},
         "deck": {"type": "string", "meta": {"label": "Remote deck"}},
     }
