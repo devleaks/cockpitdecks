@@ -37,8 +37,8 @@ class TapeIcon(DrawBase):
 
     REPRESENTATION_NAME = "tape"
 
-    PARAMETERS = {
-        "top-line-color": {"type": "color", "prompt": "Top line color"},
+    SCHEMA = {
+        "top-line-color": {"type": "color", "meta": {"label": "Top line color"}},
     }
 
     def __init__(self, button: "Button"):
@@ -322,8 +322,8 @@ class GaugeIcon(DrawBase):
 
     REPRESENTATION_NAME = "gauge"
 
-    PARAMETERS = {
-        "top-line-color": {"type": "color", "prompt": "Top line color"},
+    SCHEMA = {
+        "top-line-color": {"type": "color", "meta": {"label": "Top line color"}},
         "gauge-size": {"label": "Gauge Size", "type": "int"},
     }
 
@@ -500,8 +500,8 @@ class CompassIcon(GaugeIcon):
 
     REPRESENTATION_NAME = "compass"
 
-    PARAMETERS = {
-        "compass-mode": {"type": "string", "prompt": "Compass Mode"},
+    SCHEMA = {
+        "compass-mode": {"type": "string", "meta": {"label": "Compass Mode"}},
     }
 
     def __init__(self, button: "Button"):

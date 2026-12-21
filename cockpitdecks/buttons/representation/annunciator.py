@@ -12,6 +12,7 @@ from cockpitdecks.resources.color import convert_color, light_off, is_number
 from cockpitdecks.simulator import SimulatorVariable
 from cockpitdecks.strvar import TextWithVariables
 from cockpitdecks.value import Value
+from cockpitdecks.resources.validator.schemas.representations import SCHEMA_TEXT, SCHEMA_VALUE
 
 from .draw import DrawBase, ICON_SIZE
 
@@ -31,6 +32,7 @@ class GUARD_TYPES(Enum):
 
 
 class ANNUNCIATOR_LED(Enum):
+    BAR = "bar"  # Single horizontal bar
     BARS = "bars"  # Three (or more) horizontal bars
     BLOCK = "block"  # Single rectangular led
     DEFAULT = "block"  # Single rectangular led
@@ -57,6 +59,15 @@ class AnnunciatorPart:
         "F2": [0.25, 0.75],
         "F3": [0.75, 0.75],
     }
+
+    ANNUN_LED_SCHEMA = {"led": {"type": "string", "allowed": [l.value for l in ANNUNCIATOR_LED]}}
+
+    ANNUN_TEXT_SCHEMA = SCHEMA_TEXT | {
+        "formula": {"type": "string", "meta": {"label": "Formula"}},
+        "framed": {"type": "boolean", "meta": {"label": "Framed"}},
+    }
+
+    ANNUN_PART_SCHEMA = {"part": {"type": "dict", "oneof": [{"schema": ANNUN_LED_SCHEMA}, {"schema": ANNUN_TEXT_SCHEMA}]}}
 
     def __init__(self, name: str, config: dict, annunciator: "Annunciator"):
         self.name = name
@@ -364,77 +375,55 @@ class Annunciator(DrawBase):
 
     REPRESENTATION_NAME = "annunciator"
 
-    PARAMETERS_ORIG = {
-        "icon": {"type": "icon", "prompt": "Icon"},
-        "type": {"type": "string", "prompt": "Type", "lov": ["A", "B", "C", "D", "E", "F"]},
-        # "style": {"type": "string", "prompt": "Style", "lov": ["Korry", "Vivisun"]},
-        # "color": {"type": "color", "prompt": "Background color"},
-        # "texture": {"type": "icon", "prompt": "Background texture"},
-        "annunciator-color": {"label": "Annunciator Color", "type": "color"},
-        "annunciator-style": {"label": "Annunciator Style", "type": "string"},
-        "annunciator-texture": {"label": "Annunciator Texture", "type": "icon"},
-        "light-off-intensity": {"label": "Light Off Intensity", "type": "string"},
-        "annunciator-parts": {
-            "type": "sub",
-            "list": {
-                "name": {"type": "string", "prompt": "Name", "lov": list(AnnunciatorPart.ANNUNCIATOR_PARTS.keys())},
-                "led": {"type": "boolean", "prompt": "LED"},
-                "text": {"type": "string", "prompt": "Text"},
-                "text-font": {"type": "font", "prompt": "Font"},
-                "text-size": {"type": "integer", "prompt": "Size"},
-                "text-color": {"type": "color", "prompt": "Color"},
-                "text-position": {"type": "choice", "prompt": "Position", "lov": ["lt", "ct", "rt", "lm", "cm", "rm", "lb", "cb", "rb"]},
-                "framed": {"type": "boolean", "prompt": "Frame"},
-            },
-            "min": 1,
-            "max": 6,
-            "prompt": "Parts",
-        },
-    }
-
-    PARAMETERS = {
-        "icon": {"type": "icon", "prompt": "Icon"},
-        "type": {"type": "string", "prompt": "Type", "lov": ["A", "B", "C", "D", "E", "F"]},
-        # "style": {"type": "string", "prompt": "Style", "lov": ["Korry", "Vivisun"]},
-        # "color": {"type": "color", "prompt": "Background color"},
-        # "texture": {"type": "icon", "prompt": "Background texture"},
-        "annunciator-color": {"label": "Annunciator Color", "type": "color"},
-        "annunciator-style": {"label": "Annunciator Style", "type": "string"},
-        "annunciator-texture": {"label": "Annunciator Texture", "type": "icon"},
-        "light-off-intensity": {"label": "Light Off Intensity", "type": "string"},
-        "annunciator-parts": {
-            "label": "Parts",
-            "type": "sub",
-            "min": 1,
-            "max": 6,
-            "prompt": "Parts",
-            "list": {  # array 1-6 parts
-                # elements in each part
-                "name": {"type": "string", "label": "Name"},  # LOV of possible parts accoring to name
-                "formula": {"type": "string", "label": "Formula"},
-                "-part-content": {
-                    "label": "Content",
-                    "type": "sel",
-                    "list": {  # choices of part content
-                        "text": {
-                            "type": "sub",
-                            "min": 1,
-                            "max": 1,
-                            "prompt": "Text",
-                            "list": {
-                                "text": {"type": "string", "prompt": "Text"},
-                                "text-font": {"type": "font", "prompt": "Font"},
-                                "text-size": {"type": "integer", "prompt": "Size"},
-                                "text-color": {"type": "color", "prompt": "Color"},
-                                "text-position": {"type": "choice", "prompt": "Position", "lov": ["lt", "ct", "rt", "lm", "cm", "rm", "lb", "cb", "rb"]},
-                                "framed": {"type": "boolean", "prompt": "Frame"},
-                            },
-                        },  # part type TEXT
-                        "led": {"type": "string", "prompt": "LED type", "lov": [l.value for l in ANNUNCIATOR_LED]},
+    SCHEMA = {
+        "icon": {"type": "icon", "meta": {"label": "Icon"}},
+        "model": {"type": "string", "meta": {"label": "Type"}, "allowed": ["A", "B", "C", "D", "E", "F"]},
+        "size": {"type": "string", "allowed": ["small", "medium", "large", "full"], "meta": {"label": "Size"}},
+        # "style": {"type": "string", "meta": {"label": "Style"}, "lov": ["Korry", "Vivisun"]},
+        # "color": {"type": "color", "meta": {"label": "Background color"}},
+        # "texture": {"type": "icon", "meta": {"label": "Background texture"}},
+        "seal-color": {"meta": {"label": "Seal Color"}, "type": "color"},
+        "seal-width": {"meta": {"label": "Seal width"}, "type": "integer"},
+        "annunciator-color": {"meta": {"label": "Annunciator Color"}, "type": "color"},
+        "annunciator-style": {"meta": {"label": "Annunciator Style"}, "type": "string", "allowed": ["Korry", "K", "Vivisun", "V"]},
+        "annunciator-texture": {"meta": {"label": "Annunciator Texture"}, "type": "icon"},
+        "light-off-intensity": {"meta": {"label": "Light Off Intensity"}, "type": "string"},
+        "parts": {
+            "meta": {"label": "Parts"},
+            "type": "dict",
+            "keysrules": {"type": "string", "regex": "[A-F]+[0-3]+"},
+            "valuesrules": {
+                "type": "dict",
+                "oneof": [
+                    {  # schema for LED part: Bar, block, landing gear triangle...
+                        "schema": {
+                            "formula": {"type": ["string", "integer", "float", "boolean"], "meta": {"label": "Formula"}},
+                            "dataref": {"type": "string"},
+                            "color": {"type": "color"},
+                            "led": {"type": "string", "allowed": [l.value for l in ANNUNCIATOR_LED]},
+                        }
                     },
-                },
-            },  # part
-        },  # annunciator-parts
+                    {  # schema for TEXT part, like ON, OFF, DISCH...
+                        "schema": {
+                            "formula": {"type": ["string", "integer", "float", "boolean"], "meta": {"label": "Formula"}},
+                            "dataref": {"type": "string", "meta": {"label": "Dataref"}},
+                            "color": {"type": "color", "meta": {"label": "Color"}},
+                            "text": {"type": "string", "meta": {"label": "Text"}},
+                            "text-font": {"type": "font", "meta": {"label": "Font"}},
+                            "text-size": {"type": "integer", "meta": {"label": "Size"}},
+                            "text-bg-color": {"type": "color", "meta": {"label": "Background color"}},
+                            "text-color": {"type": "color", "meta": {"label": "Color"}},
+                            "text-position": {
+                                "type": "string",
+                                "meta": {"label": "Position"},
+                                "allowed": ["lt", "ct", "rt", "lm", "cm", "rm", "lb", "cb", "rb"],
+                            },
+                            "framed": {"type": "boolean", "meta": {"label": "Framed"}},
+                        }
+                    },
+                ],
+            },  # parts (value)
+        },  # parts
     }
 
     def __init__(self, button: "Button"):
@@ -746,7 +735,14 @@ class AnnunciatorAnimate(Annunciator):
 
     REPRESENTATION_NAME = "annunciator-animate"
 
-    PARAMETERS = {"speed": {"type": "integer", "prompt": "Speed (seconds)"}, "icon-off": {"type": "icon", "prompt": "Icon when off"}}
+    SCHEMA = (
+        SCHEMA_TEXT
+        | SCHEMA_VALUE
+        | {
+            "animation-speed": {"type": "float", "meta": {"label": "Speed (seconds)"}},
+            "icon-off": {"type": "icon", "meta": {"label": "Icon when off"}},
+        }
+    )
 
     def __init__(self, button: "Button"):
         button._config["annunciator"] = button._config.get("annunciator-animate")

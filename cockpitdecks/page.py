@@ -1,14 +1,18 @@
 # Set of buttons for a deck
 #
+import os
 import logging
 from typing import Dict
 
 from cockpitdecks import ID_SEP, DEFAULT_ATTRIBUTE_PREFIX
+from cockpitdecks.buttons import activation
+from cockpitdecks.constant import CONFIG_KW
 from cockpitdecks.decks.resources.decktype import DeckType
 from cockpitdecks.resources.intvariables import COCKPITDECKS_INTVAR
 from cockpitdecks.simulator import SimulatorVariable
 from cockpitdecks.variable import InternalVariableType, Variable
 from .button import Button
+from .validator import ButtonValidator
 
 logger = logging.getLogger(__name__)
 # logger.setLevel(logging.DEBUG)
@@ -32,6 +36,8 @@ class Page:
         self.simulator_variables: Dict[str, SimulatorVariable] = {}
 
         self.fill_empty_keys = config.get("fill-empty-keys", True)
+
+        self.button_validator = ButtonValidator(cockpit=self.deck.cockpit, deck=self.deck, page=self)
 
     def get_id(self):
         return ID_SEP.join([self.deck.get_id(), self.name])
@@ -142,15 +148,46 @@ class Page:
                 if rty == "none":
                     logger.debug(f"page {self.name}: button has no representation but it is ok")
 
-                button = Button(config=button_config, page=self)
-                if button is not None:
-                    if add_to_page:
-                        self.add_button(idx, button)
-                    built.append(button)
-                    logger.debug(f"..page {self.name}: added button index {idx} {button.name} ({aty}, {rty})..")
+                # EXPERIMENTAL
+                #
+                #
+                #
+                # MAKE SUTRE VALIDATE RETURNS True TO IGNORE VALIDATE RESULT
+                # IN DEVELOPER MODE VALIDATE RETURN FALSE TO PREVENT PAGE CREATION
+                #
+                r = self.validate(button_config=button_config)
+                #
+                #
+                #
+                # EXPERIMENTAL
+
+                if r:
+                    button = Button(config=button_config, page=self)
+                    if button is not None:
+                        if add_to_page:
+                            self.add_button(idx, button)
+                        built.append(button)
+                        logger.debug(f"..page {self.name}: added button index {idx} {button.name} ({aty}, {rty})..")
             except:
                 logger.warning(f"page {self.name}: could not add button button ({button_config}), ignored", exc_info=True)
         return built
+
+    def validate(self, button_config) -> bool:
+        r = False
+        try:
+            r = self.button_validator.validate(button_config=button_config)
+            if not r:
+                logger.warning(
+                    f"experimental: problem validating button config {'::'.join([self.deck.name, self.deck.layout, self.name, str(button_config.get(CONFIG_KW.INDEX.value, '-no index-'))])}"
+                )
+                if self.deck.cockpit.name == "CockpitdecksLoader":
+                    os._exit(1)
+        except:
+            logger.warning(
+                f"experimental: problem validating button config {'::'.join([self.deck.name, self.deck.layout, self.name, str(button_config.get(CONFIG_KW.INDEX.value, '-no index-'))])}",
+                exc_info=True,
+            )
+        return self.deck.cockpit.name != "CockpitdecksLoader"
 
     def inspect(self, what: str | None = None):
         """

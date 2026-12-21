@@ -3,7 +3,6 @@ Button action and activation abstraction
 """
 
 import logging
-import random
 import subprocess
 
 from cockpitdecks.event import PushEvent
@@ -27,29 +26,29 @@ class CockpitActivation(Activation):
 
     ACTIVATION_NAME = "cockpit"
 
-    PARAMETERS = Activation.PARAMETERS
+    SCHEMA = Activation.SCHEMA
 
     def __init__(self, button: "Button"):
         Activation.__init__(self, button=button)
 
 
-class LoadPage(Activation):
+class LoadPage(CockpitActivation):
     """
     Defines a Page change activation.
     """
 
     ACTIVATION_NAME = "page"
-    REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
+    REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH, DECK_ACTIONS.SWIPE]
 
     KW_BACKPAGE = "back"
 
-    PARAMETERS = {
-        "page": {"type": "string", "prompt": "Page", "default-value": "back", "mandatory": True},
-        "deck": {"type": "string", "prompt": "Remote deck"},
+    SCHEMA = CockpitActivation.SCHEMA | {
+        "page": {"type": "string", "required": True, "meta": {"label": "Page", "default": "back"}},
+        "deck": {"type": "string", "meta": {"label": "Remote deck"}},
     }
 
     def __init__(self, button: "Button"):
-        Activation.__init__(self, button=button)
+        CockpitActivation.__init__(self, button=button)
 
         # Activation arguments
         self.page = self._config.get("page", LoadPage.KW_BACKPAGE)  # default is to go to previously loaded page, if any
@@ -82,7 +81,7 @@ class LoadPage(Activation):
         return "\n\r".join([f"The button loads page {self.page} on {deck}."])
 
 
-class Reload(Activation):
+class Reload(CockpitActivation):
     """
     Reloads all decks.
     """
@@ -90,15 +89,12 @@ class Reload(Activation):
     ACTIVATION_NAME = "reload"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = {
-        "deck": {
-            "type": "string",
-            "prompt": "Deck",
-        }
+    SCHEMA = CockpitActivation.SCHEMA | {
+        "deck": {"type": "string", "meta": {"label": "Deck"}},
     }
 
     def __init__(self, button: "Button"):
-        Activation.__init__(self, button=button)
+        CockpitActivation.__init__(self, button=button)
         self.deck = self._config.get("deck")
         self.instruction = None
         if self.deck is None:
@@ -132,15 +128,12 @@ class ChangeTheme(Activation):
     ACTIVATION_NAME = "theme"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = {
-        "theme": {
-            "type": "string",
-            "prompt": "Theme",
-        }
+    SCHEMA = {
+        "theme": {"type": "string", "meta": {"label": "Theme"}},
     }
 
     def __init__(self, button: "Button"):
-        Activation.__init__(self, button=button)
+        CockpitActivation.__init__(self, button=button)
 
         # Activation arguments
         self.theme = self._config.get("theme")
@@ -168,7 +161,7 @@ class ChangeTheme(Activation):
         return "\n\r".join([f"The button switches between dark and light (night and day) themes and reload pages."])
 
 
-class Inspect(Activation):
+class Inspect(CockpitActivation):
     """
     Inspect all decks.
     """
@@ -176,17 +169,30 @@ class Inspect(Activation):
     ACTIVATION_NAME = "inspect"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = {
+    SCHEMA = CockpitActivation.SCHEMA | {
         "what": {
             "type": "string",
-            "prompt": "What to inspect",
-            "default-value": "status",
-            "lov": ["thread", "datarefs", "monitored", "print", "invalid", "status", "config", "valid", "desc", "dataref", "desc"],
-        }
+            "allowed": [
+                "thread",
+                "datarefs",
+                "monitored",
+                "print",
+                "invalid",
+                "status",
+                "config",
+                "valid",
+                "desc",
+                "dataref",
+                "desc",
+                "datarefs-listener",
+                "threads",
+            ],
+            "meta": {"label": "What to inspect", "default": "status"},
+        },
     }
 
     def __init__(self, button: "Button"):
-        Activation.__init__(self, button=button)
+        CockpitActivation.__init__(self, button=button)
 
         # Activation arguments
         self.what = self._config.get("what", "status")
@@ -212,7 +218,7 @@ class Inspect(Activation):
         return "\n\r".join([f"The button displays '{self.what}' information about each cockpit, deck, page and/or button."])
 
 
-class Stop(Activation):
+class Stop(CockpitActivation):
     """
     Stops all decks.
     """
@@ -220,10 +226,10 @@ class Stop(Activation):
     ACTIVATION_NAME = "stop"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = {}
+    SCHEMA = {}
 
     def __init__(self, button: "Button"):
-        Activation.__init__(self, button=button)
+        CockpitActivation.__init__(self, button=button)
         self.instruction = self.cockpit.instruction_factory(name=INSTRUCTION_PREFIX + self.ACTIVATION_NAME, instruction_block={})
 
     def activate(self, event) -> bool:
@@ -246,7 +252,7 @@ class Stop(Activation):
         return "\n\r".join(["The button stops Cockpitdecks and terminates gracefully."])
 
 
-class StartSimulator(Activation):
+class StartSimulator(CockpitActivation):
     """
     Starts local copy of simulator software if not running.
     Currently only works on MacOS.
@@ -255,10 +261,10 @@ class StartSimulator(Activation):
     ACTIVATION_NAME = "simulator"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = {}
+    SCHEMA = {}
 
     def __init__(self, button: "Button"):
-        Activation.__init__(self, button=button)
+        CockpitActivation.__init__(self, button=button)
 
     def activate(self, event) -> bool:
         if not self.can_handle(event):
@@ -292,16 +298,15 @@ class Obs(Activation):
     ACTIVATION_NAME = "obs"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = {
+    SCHEMA = {
         "observable": {
             "type": "string",
-            "prompt": "Observable",
+            "meta": {"label": "Observable"},
         },
         "action": {
             "type": "string",
-            "prompt": "Action",
-            "default-value": "toggle",
-            "lov": ["toggle", "enable", "disable"],
+            "allowed": ["toggle", "enable", "disable"],
+            "meta": {"label": "Action", "value": "toggle"},
         },
     }
 
@@ -344,8 +349,6 @@ class Obs(Activation):
 
 #     ACTIVATION_NAME = "random"
 #     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH, DECK_ACTIONS.ENCODER]
-
-#     PARAMETERS = {}
 
 #     def __init__(self, button: "Button"):
 #         Activation.__init__(self, button=button)

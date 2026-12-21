@@ -11,9 +11,8 @@ import threading
 import pickle
 import json
 import itertools
-import re
 
-from queue import Queue
+from queue import Empty, Queue
 from typing import Dict, Tuple, Set
 from datetime import datetime
 
@@ -606,7 +605,8 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
         # Main event look
         self.event_loop_run = False
         self.event_loop_thread = None
-        self.event_queue = Queue()
+        self.event_queue = Queue()  # for deck events, interactions, etc.
+        self.simulator_event_queue = Queue()  # for events from simulator software: Variable updates, command executions, other events
 
         # Simulator
         self._simulator_name = environ.get(ENVIRON_KW.SIMULATOR_NAME.value)
@@ -1074,17 +1074,6 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
             return var
         return self.variable_database.register(variable=factory.variable_factory(name=name, is_string=is_string, creator=self.name))
 
-    def get_variable_value(self, name, default=None) -> Any | None:
-        """Gets the value of a Variable monitored by Cockpitdecks
-        Args:
-            simulator_variable ([type]): [description]
-            default ([type]): [description] (default: `None`)
-
-        Returns:
-            [type]: [description]
-        """
-        return self.variable_database.value_of(name, default=default)
-
     # #########################################################
     # Instruction
     #
@@ -1268,7 +1257,12 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
     def inc(self, name: str, amount: float = 1.0, cascade: bool = False):
         # Here, it is purely statistics
         if self.sim is not None:
-            self.sim.inc_internal_variable(name=ID_SEP.join([self.get_id(), name]), amount=amount, cascade=cascade)
+            full_name = ID_SEP.join([self.get_id(), name])
+            self.sim.inc_internal_variable(name=full_name, amount=amount, cascade=cascade)
+            # debug stats...
+            v = self.sim.get_internal_variable(name=full_name)
+            if v.value % 10 == 0:
+                logger.info(f"*** cockpitdecks stats: {full_name}: {v.value}")
 
     def inspect(self, what: str | None = None):
         """
@@ -1311,7 +1305,7 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
         self.load_sounds()
         self.load_fonts()
         self.load_defaults()
-        self.load_observables()
+        # self.load_observables()
         self.load_deck_types()
 
     def load_deck_types(self):
@@ -1996,31 +1990,51 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
         last_ts = 0
 
         while self.event_loop_run:
-            e = self.event_queue.get()  # blocks infinitely here
+            # logger.debug("RUN")
+            try:
+                e = self.event_queue.get_nowait()
+                # logger.debug("INTERACTION")
+            except Empty:
+                # logger.debug("NO INTERACTION")
+                try:
+                    e = self.simulator_event_queue.get(timeout=2)
+                    self.inc("event_count_" + e.dataref_path)
+                    # logger.debug("DATAREF")
+                    # logger.debug(f"*** {e.dataref_path} {self.event_queue.qsize()} / {self.simulator_event_queue.qsize()}")
+                except Empty:
+                    # logger.debug("NO UPDATE")
+                    continue
 
             if type(e) is str:
                 if e == "terminate":
+                    self.inc("event_count_" + e)
                     self.stop_event_loop()
                 elif e == "reload":
+                    self.inc("event_count_" + e)
                     self.reload_decks(just_do_it=True)
                 elif e.startswith("reload:"):
+                    self.inc("event_count_" + e)
                     deck = e.replace("reload:", "")
                     self.reload_deck(deck, just_do_it=True)
                 elif e == "stop":
+                    self.inc("event_count_" + e)
                     self.stop_decks(just_do_it=True)
-                self.inc("event_count_" + e)
+                else:
+                    self.inc("event_count_unknown")
                 continue
 
             try:
-                logger.debug(f"doing {e}..")
-                self.inc("event_count_" + type(e).__name__)
+                n = type(e).__name__
+                logger.debug(f"executing {n}: {e}..")
+                self.inc("event_count_" + n)
                 if EVENTLOGFILE is not None and (LOG_SIMULATOR_VARIABLE_EVENTS or not isinstance(e, SimulatorEvent)) and not e.is_replay():
                     # we do not enqueue events that are replayed
                     event_logger.info(e.to_json())
                 e.run(just_do_it=True)
-                logger.debug("..done without error")
+                # print(f"*** time {round(e.duration, 4)}")
+                logger.debug("..executed without error")
             except:
-                logger.warning("..done with error", exc_info=True)
+                logger.warning("..executed with error", exc_info=True)
 
         logger.debug(".. event loop ended")
 
@@ -2461,13 +2475,23 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
             a[k] = self.all_activations.get(k).parameters()
         cap["activations"] = a
 
+        # Activations: name: {<CERBERUS schema>}
+        a = {}
+        for k in self.all_activations:
+            a[k] = self.all_activations.get(k).schema()
+        cap["activation-schemas"] = a
+
         # Representations: name: {param: paramdesc}
         a = {}
         for k in self.all_representations:
             a[k] = self.all_representations.get(k).parameters()
         cap["representations"] = a
+
+        # representation-schemas: name: {<CERBERUS schema>}
+        a = {}
         for k in self.all_representations:
-            a[k] = self.all_representations.get(k).parameters()
+            a[k] = self.all_representations.get(k).schema()
+        cap["representation-schemas"] = a
 
         # Resources (for LOV)
         cap["fonts"] = list(self.fonts.keys())
@@ -2624,7 +2648,7 @@ class Cockpit(VariableListener, InstructionFactory, InstructionPerformer, Cockpi
             page_config[CONFIG_KW.BUTTONS.value].append(button_config)
         # New file name for save, we don't touch the original
         orig = fn
-        fn = fn + DESIGNER_EXTENSION # re.sub(r"\.(y[a]?ml)$", ".bd.\\1", fn)
+        fn = fn + DESIGNER_EXTENSION  # re.sub(r"\.(y[a]?ml)$", ".bd.\\1", fn)
         if orig != fn:
             with open(fn, "w") as fp:
                 yaml.dump(page_config, fp)

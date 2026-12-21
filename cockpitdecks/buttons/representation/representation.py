@@ -7,7 +7,6 @@ import logging
 
 from cockpitdecks import ID_SEP, DECK_KW, DECK_FEEDBACK, DEFAULT_ATTRIBUTE_PREFIX, parse_options
 
-
 logger = logging.getLogger(__name__)
 # logger.setLevel(logging.DEBUG)
 
@@ -23,15 +22,17 @@ class Representation:
     REPRESENTATION_NAME = "none"
     REQUIRED_DECK_FEEDBACKS = DECK_FEEDBACK.NONE
 
-    PARAMETERS = {
-        # this is activation
-        # "sound": {"label": "Sound", "type": "string"},
-        # "vibrate": {"label": "Vibrate", "type": "string"},
-    }
+    SCHEMA = {}
+
+    @classmethod
+    def schema(cls) -> dict:
+        # See https://stackoverflow.com/questions/1817183/using-super-with-a-class-method
+        # To merge parent class + this class
+        return cls.SCHEMA
 
     @classmethod
     def parameters(cls) -> dict:
-        return cls.PARAMETERS
+        return {}
 
     @classmethod
     def name(cls) -> str:

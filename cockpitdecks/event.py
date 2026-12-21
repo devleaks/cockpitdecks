@@ -319,6 +319,12 @@ class SwipeEvent(DeckEvent):
         return f"{self.deck.name}:{self.button}:{self.REQUIRED_DECK_ACTIONS}:{self.timestamp}:swipe"
 
     @property
+    def pressed(self) -> bool:
+        d = self.swipe_distance
+        logger.debug(f"d={d}")
+        return d < 30
+
+    @property
     def swipe_distance(self) -> float:
         """Distance covered by finger.
 
@@ -400,6 +406,11 @@ class TouchEvent(DeckEvent):
 
     def __str__(self):
         return f"{self.deck.name}:{self.button}:{self.REQUIRED_DECK_ACTIONS}:{self.timestamp}:touch"
+
+    @property
+    def pressed(self) -> bool:
+        logger.debug(f"pressed={self.start is None}")
+        return self.start is None
 
     def info(self):
         return super().info() | {

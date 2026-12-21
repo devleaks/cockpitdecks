@@ -27,7 +27,6 @@ import ipaddress
 
 from enum import Enum
 
-from cockpitdecks import constant
 from flask import Flask, render_template, send_from_directory, send_file, request, abort
 from simple_websocket import Server, ConnectionClosed
 
@@ -39,7 +38,6 @@ from cockpitdecks.constant import CONFIG_FOLDER, RESOURCES_FOLDER, DESIGNER_CONF
 from cockpitdecks.constant import ENVIRON_KW, CONFIG_KW, DECK_KW, DECKS_FOLDER, DECK_TYPES, TEMPLATE_FOLDER, ASSET_FOLDER, AUTOSAVE_FILE
 from cockpitdecks.cockpit import Cockpit
 from cockpitdecks.aircraft import DECK_TYPE_DESCRIPTION
-
 
 ruamel.yaml.representer.RoundTripRepresenter.ignore_aliases = lambda x, y: True
 yaml = YAML(typ="safe", pure=True)
@@ -588,7 +586,7 @@ def button_designer_io():
             logger.info(f"Konva saved ({fn})")
 
         savename = AUTOSAVE_FILE if name == "autosave" else name + ".yaml"  # autosave is hardcoded keywork in javascript deck designer
-        ln = os.path.join(AIRCRAFT_DECK_TYPES, savename )
+        ln = os.path.join(AIRCRAFT_DECK_TYPES, savename)
         with open(ln, "w") as fp:
             yaml.dump(data[CONFIG_FOLDER], fp)
             logger.info(f"layout saved ({ln})")

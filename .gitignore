@@ -214,3 +214,5 @@ packdev.txt
 webapi-commands.json
 webapi-datarefs.json
 docs
+/cockpitdecks/resources/validator/dev
+aircrafts

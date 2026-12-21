@@ -595,7 +595,7 @@ class XPWeatherData:
     # METAR Groups
     #
     def metar_group_station_icao(self, remember: bool = False) -> str:
-        (nearest, coords) = self.get_station()
+        nearest, coords = self.get_station()
         if nearest is not None and remember:
             self.setStation(nearest)
         return "ICAO" if nearest is None else nearest.icao

@@ -182,7 +182,7 @@ class Aircraft:
 
     @property
     def observables(self) -> list:
-        return self._observables.observables if self._observables is not None else []
+        return self._observables.observables if type(self._observables) is Observables else []
 
     # Attributes
     def get_button_value(self, name):
@@ -404,12 +404,16 @@ class Aircraft:
             config = {}
             with open(fn, "r") as fp:
                 config = yaml.load(fp)
-            self._observables = Observables(config=config, simulator=self.sim)
-            names = []
-            for o in self._observables.get_observables():
-                self.cockpit.register_observable(o)
-                names.append(o._name)
-            logger.info(f"loaded {len(self._observables.observables)} aircraft observables: {', '.join(sorted(names))}")
+            if self.cockpit.name != "CockpitdecksLoader":
+                self._observables = Observables(config=config, simulator=self.sim)
+                names = []
+                for o in self._observables.get_observables():
+                    self.cockpit.register_observable(o)
+                    names.append(o._name)
+                logger.info(f"loaded {len(self._observables.observables)} aircraft observables: {', '.join(sorted(names))}")
+            else:
+                self._observables = config
+                logger.info(f"loaded {len(self._observables)} aircraft observables.")
 
     def unload_observables(self):
         if type(self._observables) is Observables:
@@ -690,6 +694,8 @@ class Aircraft:
 
             self.load_resources()
             self.create_decks()
+            if self.cockpit.name == "CockpitdecksLoader":
+                return
             self.load_pages()
             self._running = True
         else:

@@ -10,7 +10,7 @@ from cockpitdecks.resources.color import convert_color, has_ext, add_ext
 from cockpitdecks import CONFIG_KW, DECK_FEEDBACK
 from .representation import Representation
 from cockpitdecks.strvar import TextWithVariables
-from .parameters import PARAM_TEXT
+from cockpitdecks.resources.validator.schemas.representations import SCHEMA_TEXT, SCHEMA_VALUE
 
 logger = logging.getLogger(__name__)
 # logger.setLevel(logging.DEBUG)
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 #
 #
 NO_ICON = "no-icon"
-VU = "VU"  # virtual unit code number
+VU = "vu"  # virtual panel/unit code number (https://www.aviationhunt.com/airbus-a320-vu-panels/)
 
 
 class IconBase(Representation):
@@ -34,7 +34,7 @@ class IconBase(Representation):
     REPRESENTATION_NAME = "icon-base-do-not-use"
     REQUIRED_DECK_FEEDBACKS = DECK_FEEDBACK.IMAGE
 
-    PARAMETERS = {"cockpit-color": {"type": "color", "prompt": "Cockpit color"}, "cockpit-texture": {"type": "icon", "prompt": "Cockpit Texture"}}
+    SCHEMA = {"cockpit-color": {"type": "color", "meta": {"label": "Cockpit color"}}, "cockpit-texture": {"type": "icon", "meta": {"label": "Cockpit Texture"}}}
 
     def __init__(self, button: "Button"):
         self._label = None
@@ -45,8 +45,9 @@ class IconBase(Representation):
         if self._config.get(CONFIG_KW.LABEL.value) is not None:
             self._label = TextWithVariables(owner=button, config=self._config, prefix=CONFIG_KW.LABEL.value)
 
-        self.label_vu = self._config.get(VU.lower())
-        self.label_vu_position = self._config.get("vu-position", "tr")  # t/b, l/r
+        self._vu = None
+        if self._config.get(VU) is not None:
+            self._vu = TextWithVariables(owner=button, config=self._config, prefix=VU)
 
         self.cockpit_color = button.get_attribute("cockpit-color")
         self.cockpit_color = convert_color(self.cockpit_color)
@@ -168,7 +169,8 @@ class IconBase(Representation):
         #     s = round(0.1 * image.width)   # size
         #     pologon = ( (c1, image.height-c1), (c1, image.height-c1-s), (c1+s, image.height-c1), ((c1, image.height-c1)) )  # lower left corner
         #     draw.polygon(pologon, fill="orange", outline="white")
-
+        if self._vu is not None:
+            image = self.overlay_text_new(image, self._vu)
         return self.overlay_text_new(image, self._label)
 
     def overlay_text_new(self, image, text: TextWithVariables):
@@ -213,20 +215,20 @@ class IconBase(Representation):
         # logger.debug(f"position {(w, h)}")
         ls = text.line_spacing if hasattr(text, "line_spacing") else 4
         draw.multiline_text((w, h), text=message, font=font, anchor=p + "m", align=a, fill=text.color, spacing=ls)  # (image.width / 2, 15)
-        # VU label, use same font as label above, force cyan color, placed in top right of image
-        if text.prefix == CONFIG_KW.LABEL.value and self.label_vu is not None:
-            txt = str(self.label_vu) + VU
-            y = inside + text_size
-            if "b" in self.label_vu_position:
-                y = image.height - inside - text_size
-            x = image.width - inside
-            a = "r"
-            t = "rb"
-            if "l" in self.label_vu_position[1]:
-                x = inside
-                a = "l"
-                t = "lb"
-            draw.text((x, y), text=txt, font=font, anchor=t, align=a, fill="cyan")
+        # # VU label, use same font as label above, force cyan color, placed in top right of image
+        # if text.prefix == CONFIG_KW.LABEL.value and self.label_vu is not None:
+        #     txt = str(self.label_vu) + VU.upper()
+        #     y = inside + text_size
+        #     if "b" in self.label_vu_position:
+        #         y = image.height - inside - text_size
+        #     x = image.width - inside
+        #     a = "r"
+        #     t = "rb"
+        #     if "l" in self.label_vu_position[1]:
+        #         x = inside
+        #         a = "l"
+        #         t = "lb"
+        #     draw.text((x, y), text=txt, font=font, anchor=t, align=a, fill="cyan")
         return image
 
     def clean(self):
@@ -245,25 +247,57 @@ class Icon(IconBase):
     REPRESENTATION_NAME = "icon"
     REQUIRED_DECK_FEEDBACKS = DECK_FEEDBACK.IMAGE
 
-    # PARAMETERS = {"icon": {"type": "icon", "prompt": "Icon"}, "frame": {"type": "icon", "prompt": "Frame"}}
-    PARAMETERS = IconBase.PARAMETERS | {"icon": {"type": "icon", "prompt": "Icon"}}
+    # Important note:
+    #
+    # Validates:
+    #
+    # icon: icon_name  <-- this config.get("icon") gets rewritten in {icon: ...}
+    #
+    # and
+    #
+    # icon:            <-- this config.get("icon") does not get rewritten
+    #   name: icon_name
+    #   frame:
+    #      frame: frame_name
+    #      ...
+    #
+    # because config.get("icon") gets re-written in Representation class as such:
+    #   self._representation_config = button._config.get(self.name(), {})
+    #   if type(self._representation_config) is not dict:  # repres: something -> {"repres": something}
+    #       self._representation_config = {self.name(): self._representation_config}
+    #
+    SCHEMA = IconBase.SCHEMA | {
+        "icon": {"type": "string", "meta": {"label": "Icon"}, "excludes": "name"},
+        "name": {"type": "string", "excludes": "icon"},
+        "frame": {
+            "type": "dict",
+            "schema": {
+                "frame": {"type": "string"},
+                "frame-size": {"type": "list", "schema": {"type": "integer"}},
+                "content-offset": {"type": "list", "schema": {"type": "integer"}},
+                "content-size": {"type": "list", "schema": {"type": "integer"}},
+            },
+        },
+    }
 
     def __init__(self, button: "Button"):
         IconBase.__init__(self, button=button)
-
-        self.frame = self._config.get(CONFIG_KW.FRAME.value)
-
-        self.icon = None
         deck = self.button.deck
-
-        candidate_icon = self._config.get("icon")
-        if candidate_icon is not None:
-            self.icon = deck.cockpit.get_icon(candidate_icon)
+        self.icon = None
+        self.frame = None
+        config_icon = self._config.get(self.REPRESENTATION_NAME)
+        if type(config_icon) is str:  # icon: filename
+            self.icon = deck.cockpit.get_icon(config_icon)
+            self.frame = self._config.get(CONFIG_KW.FRAME.value)
+        elif type(config_icon) is dict:  # icon: {name: ..., frame: ...}
+            candidate_icon = config_icon.get(CONFIG_KW.NAME.value)
+            if candidate_icon is not None:
+                self.icon = deck.cockpit.get_icon(candidate_icon)
+            self.frame = config_icon.get(CONFIG_KW.FRAME.value)
 
         if self.icon is None:
             if self._config.get(NO_ICON, False):
                 logger.debug(f"button {self.button_name}: requested to no do icon")
-
         self._icon_cache = None
 
     def is_valid(self):
@@ -400,14 +434,14 @@ class IconColor(IconBase):
 
     REPRESENTATION_NAME = "icon-color"
 
-    PARAMETERS = IconBase.PARAMETERS | {"color": {"type": "color", "prompt": "Color"}, "texture": {"type": "icon", "prompt": "Texture"}}
+    SCHEMA = IconBase.SCHEMA | {"color": {"type": "color", "meta": {"label": "Color"}}, "texture": {"type": "icon", "meta": {"label": "Texture"}}}
 
     def __init__(self, button: "Button"):
         IconBase.__init__(self, button=button)
 
-        self.icon_color = self.get_attribute("icon-color")
+        self.icon_color = self.get_attribute("color")
         self.icon_color = convert_color(self.icon_color)
-        self.icon_texture = self.get_attribute("icon-texture")
+        self.icon_texture = self.get_attribute("texture")
 
     def get_image_for_icon(self):
         return self.button.deck.create_icon_for_key(index=self.button.index, colors=self.icon_color, texture=self.icon_texture)
@@ -421,7 +455,7 @@ class IconText(IconColor):
 
     REPRESENTATION_NAME = "text"
 
-    PARAMETERS = IconBase.PARAMETERS | PARAM_TEXT
+    SCHEMA = IconBase.SCHEMA | SCHEMA_TEXT | SCHEMA_VALUE
 
     def __init__(self, button: "Button"):
         text_config = button._config.get(CONFIG_KW.TEXT.value)  # where to get text from
@@ -490,7 +524,14 @@ class MultiTexts(IconText):
 
     REPRESENTATION_NAME = "multi-texts"
 
-    PARAMETERS = IconBase.PARAMETERS | {"-texts": {"type": "sub", "list": PARAM_TEXT, "min": 1, "max": 0, "prompt": "Texts"}}
+    SCHEMA = IconBase.SCHEMA | {
+        "multi-texts": {
+            "type": "list",
+            "schema": {"type": "dict", "schema": SCHEMA_TEXT | SCHEMA_VALUE | {"notify": {"type": "string", "meta": {"label": "Notification"}}}},
+            "minlength": 1,
+            "meta": {"label": "Texts", "hidden": True},
+        }
+    }
 
     def __init__(self, button: "Button"):
         IconText.__init__(self, button=button)
@@ -557,7 +598,14 @@ class MultiIcons(Icon):
 
     REPRESENTATION_NAME = "multi-icons"
 
-    PARAMETERS = {"multi-icons": {"type": "sub", "list": {"-icon": {"type": "icon", "prompt": "Icon"}}, "min": 1, "max": 0, "prompt": "Icons"}}
+    SCHEMA = {
+        "multi-icons": {
+            "type": "list",
+            "schema": {"type": "icon"},
+            "minlength": 1,
+            "meta": {"label": "Icons"},
+        }
+    }
 
     def __init__(self, button: "Button"):
         Icon.__init__(self, button=button)

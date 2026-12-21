@@ -13,7 +13,6 @@ from enum import Enum
 import ruamel
 from ruamel.yaml import YAML
 
-
 # ##############################################################
 # Constants and default values
 # Adjust with care...
@@ -50,6 +49,8 @@ TEMPLATES_FOLDER = "templates"
 
 DEFAULT_LAYOUT = "default"
 DEFAULT_PAGE_NAME = "Default Page"
+
+LOADER_ONLY = "CockpitdecksLoader"
 
 # the following extensions are supposed to always be available
 # although they strictly are not mandatory for Cockpitdecks to run.
@@ -328,6 +329,7 @@ ruamel.yaml.representer.RoundTripRepresenter.ignore_aliases = lambda x, y: True
 
 yaml = YAML(typ="safe", pure=True)
 yaml.default_flow_style = False
+# yaml.sort_base_mapping_type_on_output = False
 
 init_logger = logging.getLogger(__name__)
 init_logger.setLevel(logging.WARNING)

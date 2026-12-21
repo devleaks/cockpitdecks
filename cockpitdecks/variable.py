@@ -271,7 +271,7 @@ class Variable(ABC):
         for lsnr in self.listeners:
             lsnr.variable_changed(self)
             lsnr_name = lsnr.vl_name if hasattr(lsnr, "vl_name") else f"no listener name for {self.name} ({type(lsnr)})"
-            if hasattr(lsnr, "page") and lsnr.page is not None:
+            if hasattr(lsnr, "page") and hasattr(lsnr.page, "name"):
                 logger.log(
                     SPAM_LEVEL,
                     f"{self.name}: notified {lsnr.page.name}/{lsnr_name}",

@@ -23,7 +23,6 @@ from cockpitdecks.buttons.representation import (
     IconBase,
 )  # valid representations for this type of deck
 
-
 logger = logging.getLogger(__name__)
 # logger.setLevel(logging.DEBUG)
 

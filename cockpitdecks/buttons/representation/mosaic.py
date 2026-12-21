@@ -11,14 +11,13 @@ class MultiButtons(IconBase):
 
     REPRESENTATION_NAME = "multi-buttons"
 
-    PARAMETERS = {}
+    SCHEMA = {"tiles": {"type": "list", "meta": {"label": "Tiles"}}}
 
     def __init__(self, button: "Button"):
         IconBase.__init__(self, button=button)
         self.multi_buttons = self._representation_config
         self.buttons = {}
         self.current_value = None
-
         self.load_buttons()  # need to delay init2 after Icon is inited().
 
     def load_buttons(self):
@@ -27,7 +26,7 @@ class MultiButtons(IconBase):
         if buttons is not None:
             self.buttons = self.button.page.load_buttons(buttons=buttons, deck_type=self.button.deck.deck_type, add_to_page=False)
             for b in self.buttons:
-                b._part_of_multi = True
+                b._parent = self.button
             logger.debug(f"load_buttons: loaded buttons {', '.join([t.name for t in self.buttons])}")
             self.current_value = 0
         else:
@@ -64,7 +63,7 @@ class Mosaic(MultiButtons):
 
     REPRESENTATION_NAME = "mosaic"
 
-    PARAMETERS = {}
+    SCHEMA = MultiButtons.SCHEMA
 
     def __init__(self, button: "Button"):
         MultiButtons.__init__(self, button=button)
@@ -89,7 +88,9 @@ class Mosaic(MultiButtons):
             pseudo_deck_type = self.button._definition.mosaic
             if pseudo_deck_type is not None:
                 self.tiles = self.button.page.load_buttons(buttons=buttons, deck_type=pseudo_deck_type)
-                logger.debug(f"load_tiles: loaded tiles {', '.join([t.name for t in self.tiles])}")
+                for b in self.tiles:
+                    b._parent = self.button
+                logger.debug(f"load_buttons: loaded tiles {', '.join([t.name for t in self.tiles])}")
             else:
                 logger.warning(f"{self.button.name}: no mosaic definition, not button loaded")
         else:

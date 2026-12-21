@@ -25,7 +25,10 @@ class DrawAnimation(DrawBase):
 
     REPRESENTATION_NAME = "draw-animation"
 
-    PARAMETERS = DrawBase.PARAMETERS | {"speed": {"type": "integer", "prompt": "Speed (seconds)"}, "icon-off": {"type": "icon", "prompt": "Icon when off"}}
+    SCHEMA = DrawBase.SCHEMA | {
+        "speed": {"type": "integer", "meta": {"label": "Speed (seconds)"}},
+        "icon-off": {"type": "icon", "meta": {"label": "Icon when off"}},
+    }
 
     def __init__(self, button: "Button"):
         DrawBase.__init__(self, button=button)
@@ -136,7 +139,12 @@ class DrawAnimationFTG(DrawAnimation):
 
     REPRESENTATION_NAME = "ftg"
 
-    PARAMETERS = {"speed": {"type": "integer", "prompt": "Speed (seconds)"}}
+    SCHEMA = {
+        "animation": {
+            "type": "dict",
+            "schema": {"speed": {"type": "float", "meta": {"label": "Speed (seconds)"}}},
+        },
+    }
 
     def __init__(self, button: "Button"):
         DrawAnimation.__init__(self, button=button)

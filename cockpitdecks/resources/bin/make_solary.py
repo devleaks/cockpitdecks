@@ -93,13 +93,11 @@ def make_solari(text):
 
 # 3ABC123ABC123ABC123ABC
 # -----123ABC123ABC123ABC123ABC
-make_solari(
-    """TEST                 ***
+make_solari("""TEST                 ***
 MINI*COCKPIT ROCKS
 BRUSSELS     1450 ON TIM
 TOULOUSE     1510 DELAYE
 HAMBURG      1520 DELAYE
 ZURICH       1540 ON TIM
 DOHA         1600 ON TIM
-MUNICH       1610 DELAYE"""
-)
+MUNICH       1610 DELAYE""")

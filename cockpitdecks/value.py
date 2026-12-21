@@ -11,7 +11,6 @@ from .strvar import StringWithVariables, Formula
 from cockpitdecks.simulator import Simulator, SimulatorVariableValueProvider
 from cockpitdecks.buttons.activation import ActivationValueProvider
 
-
 # from cockpitdecks.button import StateVariableValueProvider
 
 logger = logging.getLogger(__name__)

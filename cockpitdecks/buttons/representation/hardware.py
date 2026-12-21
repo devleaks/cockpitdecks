@@ -6,6 +6,7 @@ import logging
 
 from PIL import Image
 
+from cockpitdecks.resources.validator.schemas.representations import SCHEMA_VALUE
 from .draw import DrawBase
 
 logger = logging.getLogger(__name__)
@@ -30,10 +31,10 @@ class HardwareRepresentation(DrawBase):
 
     REPRESENTATION_NAME = "hardware-icon"
 
-    PARAMETERS = DrawBase.PARAMETERS | {
-        "highlight-color": {"type": "color", "prompt": "Highlight Color"},
-        "flash-color": {"type": "color", "prompt": "Flash Color"},
-        "flash-duration": {"type": "int", "prompt": "Flash Duration (msecs)"},
+    SCHEMA = DrawBase.SCHEMA | {
+        "highlight-color": {"type": "color", "meta": {"label": "Highlight Color"}},
+        "flash-color": {"type": "color", "meta": {"label": "Flash Color"}},
+        "flash-duration": {"type": "integer", "meta": {"label": "Flash Duration (msecs)"}},
     }
 
     def __init__(self, button: "Button"):
@@ -74,14 +75,14 @@ class VirtualEncoder(HardwareRepresentation):
 
     REPRESENTATION_NAME = "virtual-encoder"
 
-    PARAMETERS = {
-        "rotation-start": {"type": "int", "prompt": "Rotation start (°)"},
-        "rotation-step": {"type": "int", "prompt": "Rotation steps"},
-        "knob-fill-color": {"type": "color", "prompt": "Knob fill color"},
-        "knob-stroke-color": {"type": "color", "prompt": "Knob stroke color"},
-        "knob-stroke-width": {"type": "int", "prompt": "Knob stroke width"},
-        "mark-fill-color": {"type": "color", "prompt": "Mark fsill color"},
-        "mark-size": {"type": "int", "prompt": "Mark size"},
+    SCHEMA = {
+        "rotation-start": {"type": "int", "meta": {"label": "Rotation start (°)"}},
+        "rotation-step": {"type": "int", "meta": {"label": "Rotation steps"}},
+        "knob-fill-color": {"type": "color", "meta": {"label": "Knob fill color"}},
+        "knob-stroke-color": {"type": "color", "meta": {"label": "Knob stroke color"}},
+        "knob-stroke-width": {"type": "int", "meta": {"label": "Knob stroke width"}},
+        "mark-fill-color": {"type": "color", "meta": {"label": "Mark fsill color"}},
+        "mark-size": {"type": "int", "meta": {"label": "Mark size"}},
     }
 
     def __init__(self, button: "Button"):
@@ -139,9 +140,9 @@ class VirtualLED(HardwareRepresentation):
 
     REPRESENTATION_NAME = "virtual-led"
 
-    PARAMETERS = {
-        "color": {"type": "color", "prompt": "Color"},
-        "off-color": {"type": "color", "prompt": "OFF color"},
+    SCHEMA = SCHEMA_VALUE | {
+        "color": {"type": "color", "meta": {"label": "Color"}},
+        "off-color": {"type": "color", "meta": {"label": "OFF color"}},
     }
 
     def __init__(self, button: "Button"):

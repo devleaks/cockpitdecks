@@ -10,9 +10,8 @@ from cockpitdecks.event import EncoderEvent, PushEvent, TouchEvent
 from cockpitdecks.resources.color import is_integer
 from cockpitdecks import CONFIG_KW, DECK_KW, DECK_ACTIONS
 from cockpitdecks.resources.intvariables import COCKPITDECKS_INTVAR
+from cockpitdecks.resources.validator.schemas.activations import SCHEMA_COMMANDS, SCHEMA_COMMAND_WITH_MACRO, SCHEMA_PUSH_AUTOREPEAT, SCHEMA_COMMAND_BLOCK
 from .activation import Activation
-
-from .parameters import PARAM_DECK, PARAM_INITIAL_VALUE, PARAM_PUSH_AUTOREPEAT, PARAM_COMMAND_BLOCK
 
 logger = logging.getLogger(__name__)
 # from cockpitdecks import SPAM
@@ -27,7 +26,10 @@ class DeckActivation(Activation):
 
     ACTIVATION_NAME = "deck"
 
-    PARAMETERS = Activation.PARAMETERS | PARAM_DECK
+    SCHEMA = Activation.SCHEMA | {
+        "sound": {"type": "sound", "meta": {"label": "Sound"}},
+        "vibrate": {"type": "string", "meta": {"label": "Vibrate"}},
+    }
 
     def __init__(self, button: "Button"):
         Activation.__init__(self, button=button)
@@ -47,7 +49,7 @@ class Push(DeckActivation):
     ACTIVATION_NAME = "push"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = DeckActivation.PARAMETERS | PARAM_PUSH_AUTOREPEAT | PARAM_INITIAL_VALUE | PARAM_COMMAND_BLOCK
+    SCHEMA = DeckActivation.SCHEMA | SCHEMA_PUSH_AUTOREPEAT | SCHEMA_COMMAND_WITH_MACRO
 
     # Default values
     AUTO_REPEAT_DELAY = 1  # seconds
@@ -210,7 +212,7 @@ class BeginEndPress(Push):
     ACTIVATION_NAME = "begin-end-command"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = {"command": {"type": "string", "prompt": "Command", "mandatory": True}}
+    SCHEMA = {"command": {"type": "string", "meta": {"label": "Command"}, "required": True}}
 
     def __init__(self, button: "Button"):
         Push.__init__(self, button=button)
@@ -259,7 +261,7 @@ class BeginEndPress(Push):
         )
 
 
-class OnOff(Activation):
+class OnOff(DeckActivation):
     """
     Defines a On / Off push activation: Two commands are executed alternatively.
     On or Off status is determined by the number of time a button is pressed.
@@ -268,15 +270,7 @@ class OnOff(Activation):
     ACTIVATION_NAME = "onoff"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = PARAM_INITIAL_VALUE | {"commands": {"type": "sub", "list": PARAM_COMMAND_BLOCK, "min": 2, "max": 2}}
-
-    # PARAMETERS = PARAM_INITIAL_VALUE | {
-    #     "commands": {"type": "sub", "list": [
-    #             {"name": "command1", "type": "string", "prompt": "Command to turn on", "mandatory": True},
-    #             {"name": "command2", "type": "string", "prompt": "Command to turn off", "mandatory": True},
-    #         ]
-    #     }
-    # }
+    SCHEMA = Activation.SCHEMA | {"dataref": {"type": "string", "meta": {"label": "Dataref"}}, "commands": SCHEMA_COMMANDS}
 
     def __init__(self, button: "Button"):
         Activation.__init__(self, button=button)
@@ -329,29 +323,35 @@ class OnOff(Activation):
             return False
         return super().is_valid()
 
-    def is_on(self):
+    def _set_value(self):
+        # set self.onoff_current_value
         value = self.button.value
         if value is not None:
             if type(value) in [dict, tuple]:  # gets its value from internal state
-                self.onoff_current_value = not self.onoff_current_value if self.onoff_current_value is not None else False
+                logger.debug(f"button {self.button_name} has several values ({value}), set to False")
+                self.onoff_current_value = False
             elif type(value) is bool:
+                logger.debug(f"button {self.button_name} is boolean ({value})")
                 self.onoff_current_value = value
+            elif self.button.has_option("modulo"):
+                logger.debug(f"button {self.button_name} has option modulo ({self.activation_count})")
+                self.onoff_current_value = self.activation_count % 2 == 1
             elif type(value) in [int, float]:
                 value = int(value)
-                if self.button.has_option("modulo"):
-                    self.onoff_current_value = value % 2 == 1
-                else:  # option bool or binary
-                    self.onoff_current_value = value != 0
-            else:
-                logger.debug(f"button {self.button_name} has special value ({value}), using internal state")
-                self.onoff_current_value = self.activation_count % 2 == 1
-            logger.debug(f"button {self.button_name} is {self.onoff_current_value}")
-        else:
+                self.onoff_current_value = value != 0
+                logger.debug(f"button {self.button_name} is {self.onoff_current_value} from value={value}")
+        else:  # like modulo
             self.onoff_current_value = self.activation_count % 2 == 1
-            logger.debug(f"button {self.button_name} is {self.onoff_current_value} from internal state")
-        return self.onoff_current_value
+            logger.debug(f"button {self.button_name} is {self.onoff_current_value} from internal state {self.activation_count}")
 
-    def is_off(self):
+    def is_on(self) -> bool:
+        # returns self.onoff_current_value
+        if self.onoff_current_value is not None:
+            return self.onoff_current_value
+        self._set_value()  # set on first call
+        return self.is_on()
+
+    def is_off(self) -> bool:
         return not self.is_on()
 
     def activate(self, event) -> bool:
@@ -360,11 +360,12 @@ class OnOff(Activation):
         if not super().activate(event):
             return False
         if event.pressed:
+            self._set_value()
             if self.num_commands() > 1:
                 if self.is_off():
-                    self._commands[0].execute()
+                    self._commands[0].execute()  # command to set "on"
                 else:
-                    self._commands[1].execute()
+                    self._commands[1].execute()  # command to turn off
             # Update current value and write dataref if present
             self.onoff_current_value = not self.onoff_current_value
             # self.button.value = self.onoff_current_value  # update internal state
@@ -403,7 +404,7 @@ class OnOff(Activation):
         return "\n\r".join(a)
 
 
-class ShortOrLongpress(Activation):
+class ShortOrLongpress(DeckActivation):
     """
     Execute beginCommand while the key is pressed and endCommand when the key is released.
     """
@@ -411,10 +412,10 @@ class ShortOrLongpress(Activation):
     ACTIVATION_NAME = "short-or-long-press"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = {
-        "command-short": {"type": "string", "prompt": "Command short press", "mandatory": True},
-        "command-long": {"type": "string", "prompt": "Command long press", "mandatory": True},
-        "long-time": {"type": "float", "prompt": "Time"},
+    SCHEMA = DeckActivation.SCHEMA | {
+        "command-short": {"type": "string", "meta": {"label": "Command short press"}, "required": True},
+        "command-long": {"type": "string", "meta": {"label": "Command long press"}, "required": True},
+        "long-time": {"type": "float", "meta": {"label": "Time"}},
     }
 
     def __init__(self, button: "Button"):
@@ -466,7 +467,7 @@ class ShortOrLongpress(Activation):
         )
 
 
-class UpDown(Activation):
+class UpDown(DeckActivation):
     """
     Defines a button activation for a button that runs back and forth
     between 2 values like -2 1 0 1 2, or 0 1 2 3 4 3 2 1 0.
@@ -477,9 +478,10 @@ class UpDown(Activation):
     ACTIVATION_NAME = "updown"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = PARAM_INITIAL_VALUE | {
-        "commands": {"type": "sub", "list": PARAM_COMMAND_BLOCK, "min": 2, "max": 2},
-        "stops": {"type": "integer", "prompt": "Number of stops", "default-value": 2},
+    SCHEMA = Activation.SCHEMA | {
+        "dataref": {"type": "string", "meta": {"label": "Dataref"}},
+        "stops": {"type": "integer", "meta": {"label": "Number of stops", "default": 2}},
+        "commands": SCHEMA_COMMANDS,
     }
 
     def __init__(self, button: "Button"):
@@ -661,7 +663,7 @@ class EncoderProperties:
         return 0 if value is None else value
 
 
-class Encoder(Activation, EncoderProperties):
+class Encoder(DeckActivation, EncoderProperties):
     """
     Defines a know with stepped value.
     One command is executed when the encoder is turned clockwise one step,
@@ -671,9 +673,25 @@ class Encoder(Activation, EncoderProperties):
     ACTIVATION_NAME = "encoder"
     REQUIRED_DECK_ACTIONS = DECK_ACTIONS.ENCODER
 
-    PARAMETERS = PARAM_INITIAL_VALUE | {
-        "commands": {"type": "sub", "list": PARAM_COMMAND_BLOCK, "min": 2, "max": 2},
-        "stops": {"type": "integer", "prompt": "Number of stops", "default-value": 2},
+    SCHEMA = Activation.SCHEMA | {
+        "value-min": {
+            "type": "float",
+            "meta": {"label": "Minimum value"},
+        },
+        "value-max": {
+            "type": "float",
+            "meta": {"label": "Maximum value"},
+        },
+        "step": {
+            "type": "float",
+            "meta": {"label": "Step value"},
+        },
+        "value-step": {
+            "type": "float",
+            "meta": {"label": "Step value"},
+        },
+        "stops": {"type": "integer", "meta": {"label": "Number of stops", "default": 2}},
+        "commands": SCHEMA_COMMANDS,
     }
 
     def __init__(self, button: "Button"):
@@ -748,9 +766,7 @@ class EncoderPush(Push, EncoderProperties):
     ACTIVATION_NAME = "encoder-push"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.ENCODER, DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = PARAM_INITIAL_VALUE | {
-        "commands": {"type": "sub", "list": PARAM_COMMAND_BLOCK, "min": 3, "max": 3},
-    }
+    SCHEMA = Activation.SCHEMA | {"long-press": {"type": "string", "meta": {"label": "Long Press"}}, "commands": SCHEMA_COMMANDS}
 
     def __init__(self, button: "Button"):
         Push.__init__(self, button=button)
@@ -881,9 +897,7 @@ class EncoderOnOff(OnOff, EncoderProperties):
     ACTIVATION_NAME = "encoder-onoff"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.ENCODER, DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = PARAM_INITIAL_VALUE | {
-        "commands": {"type": "sub", "list": PARAM_COMMAND_BLOCK, "min": 4, "max": 4},
-    }
+    SCHEMA = Activation.SCHEMA | {"commands": SCHEMA_COMMANDS}
 
     def __init__(self, button: "Button"):
         OnOff.__init__(self, button=button)
@@ -907,46 +921,33 @@ class EncoderOnOff(OnOff, EncoderProperties):
     def activate(self, event) -> bool:
         if not self.can_handle(event):
             return False
+
+        logger.debug(f"received {event}, dual={self.dual}, onoff={self.onoff_current_value}")
+
         if type(event) is PushEvent:
-            return super().activate(event)
+            return super().activate(event)  # super() = first one, OnOff()
 
         self.inc(COCKPITDECKS_INTVAR.ACTIVATION_COUNT.value)  # since super() not called
 
         if type(event) is EncoderEvent:
             if event.turned_clockwise:  # rotate clockwise
-                if self.is_on():
-                    if self.dual:
-                        self._commands[2].execute()
-                        self.inc(COCKPITDECKS_INTVAR.ACTIVATION_ON.value)
-                    else:
-                        self._commands[2].execute()
-                        self.inc(COCKPITDECKS_INTVAR.ACTIVATION_OFF.value)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_CLOCKWISE.value)
+                if self.dual and self.is_on():
+                    self._commands[4].execute()
+                    self.inc(COCKPITDECKS_INTVAR.ACTIVATION_ON.value)
                 else:
-                    if self.dual:
-                        self._commands[4].execute()
-                    else:
-                        self._commands[2].execute()
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_CLOCKWISE.value)
+                    self._commands[2].execute()
+                    self.inc(COCKPITDECKS_INTVAR.ACTIVATION_OFF.value)
+                self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value)
+                self.inc(COCKPITDECKS_INTVAR.ENCODER_CLOCKWISE.value)
             elif event.turned_counter_clockwise:  # rotate counter-clockwise
-                if self.is_on():
-                    if self.dual:
-                        self._commands[3].execute()
-                        self.inc(COCKPITDECKS_INTVAR.ACTIVATION_ON.value)
-                    else:
-                        self._commands[3].execute()
-                        self.inc(COCKPITDECKS_INTVAR.ACTIVATION_OFF.value)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value, -1)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_COUNTER_CLOCKWISE.value)
+                if self.dual and self.is_on():
+                    self._commands[5].execute()
+                    self.inc(COCKPITDECKS_INTVAR.ACTIVATION_ON.value)
                 else:
-                    if self.dual:
-                        self._commands[5].execute()
-                    else:
-                        self._commands[3].execute()
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value, -1)
-                    self.inc(COCKPITDECKS_INTVAR.ENCODER_COUNTER_CLOCKWISE.value)
+                    self._commands[3].execute()
+                    self.inc(COCKPITDECKS_INTVAR.ACTIVATION_OFF.value)
+                self.inc(COCKPITDECKS_INTVAR.ENCODER_TURNS.value)
+                self.inc(COCKPITDECKS_INTVAR.ENCODER_COUNTER_CLOCKWISE.value)
             return True
 
         logger.warning(f"button {self.button_name}: {type(self).__name__} invalid event {event}")
@@ -1001,8 +1002,27 @@ class EncoderValue(OnOff, EncoderProperties):
     ACTIVATION_NAME = "encoder-value"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.ENCODER, DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = PARAM_INITIAL_VALUE | {
-        "commands": {"type": "sub", "list": PARAM_COMMAND_BLOCK, "min": 4, "max": 4},
+    SCHEMA = Activation.SCHEMA | {
+        "value-min": {
+            "type": "float",
+            "meta": {"label": "Minimum value"},
+        },
+        "value-max": {
+            "type": "float",
+            "meta": {"label": "Maximum value"},
+        },
+        "step": {
+            "type": "float",
+            "meta": {"label": "Step value"},
+        },
+        "stepxl": {
+            "type": "float",
+            "meta": {"label": "Large step value"},
+        },
+        "set-dataref": {"type": "string", "meta": {"label": "Dataref to set"}},
+        "dataref": {"type": "string", "meta": {"label": "Dataref"}},
+        "value": {"type": "float", "meta": {"label": "Value"}},
+        "commands": SCHEMA_COMMANDS,
     }
 
     def __init__(self, button: "Button"):
@@ -1129,24 +1149,24 @@ class EncoderValueExtended(OnOff, EncoderProperties):
     ACTIVATION_NAME = "encoder-value-extended"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.ENCODER, DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = {
+    SCHEMA = {
         "value-min": {
             "type": "float",
-            "prompt": "Minimum value",
+            "meta": {"label": "Minimum value"},
         },
         "value-max": {
             "type": "float",
-            "prompt": "Maximum value",
+            "meta": {"label": "Maximum value"},
         },
         "step": {
             "type": "float",
-            "prompt": "Step value",
+            "meta": {"label": "Step value"},
         },
         "step-xl": {
             "type": "float",
-            "prompt": "Large step value",
+            "meta": {"label": "Large step value"},
         },
-        "set-dataref": {"type": "string", "prompt": "Dataref"},
+        "set-dataref": {"type": "string", "meta": {"label": "Dataref"}},
     }
 
     def __init__(self, button: "Button"):
@@ -1305,20 +1325,24 @@ class Slider(Activation):  # Cursor?
     SLIDER_MAX = 100
     SLIDER_MIN = -100
 
-    PARAMETERS = {
+    SCHEMA = {
         "value-min": {
             "type": "float",
-            "prompt": "Minimum value",
+            "meta": {"label": "Minimum value"},
         },
         "value-max": {
             "type": "float",
-            "prompt": "Maximum value",
+            "meta": {"label": "Maximum value"},
         },
         "step": {
             "type": "float",
-            "prompt": "Step value",
+            "meta": {"label": "Step value"},
         },
-        "set-dataref": {"type": "string", "prompt": "Dataref"},
+        "value-step": {
+            "type": "float",
+            "meta": {"label": "Step value"},
+        },
+        "set-dataref": {"type": "string", "meta": {"label": "Dataref"}},
     }
 
     def __init__(self, button: "Button"):
@@ -1388,7 +1412,7 @@ class Swipe(Activation):
     ACTIVATION_NAME = "swipe"
     REQUIRED_DECK_ACTIONS = DECK_ACTIONS.SWIPE
 
-    PARAMETERS = PARAM_COMMAND_BLOCK
+    SCHEMA = SCHEMA_COMMAND_BLOCK
 
     def __init__(self, button: "Button"):
         Activation.__init__(self, button=button)
@@ -1426,9 +1450,7 @@ class EncoderToggle(Activation, EncoderProperties):
     ACTIVATION_NAME = "encoder-toggle"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.ENCODER, DECK_ACTIONS.PRESS, DECK_ACTIONS.LONGPRESS, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = PARAM_INITIAL_VALUE | {
-        "commands": {"type": "sub", "list": PARAM_COMMAND_BLOCK, "min": 4, "max": 4},
-    }
+    SCHEMA = Activation.SCHEMA | {"commands": SCHEMA_COMMANDS}
 
     def __init__(self, button: "Button"):
         Activation.__init__(self, button=button)
@@ -1534,7 +1556,7 @@ class Mosaic(Activation):
     ACTIVATION_NAME = "mosaic"
     REQUIRED_DECK_ACTIONS = [DECK_ACTIONS.SWIPE, DECK_ACTIONS.PUSH]
 
-    PARAMETERS = PARAM_PUSH_AUTOREPEAT | PARAM_INITIAL_VALUE | PARAM_COMMAND_BLOCK
+    SCHEMA = Activation.SCHEMA | SCHEMA_PUSH_AUTOREPEAT | SCHEMA_COMMAND_BLOCK
 
     # Default values
     AUTO_REPEAT_DELAY = 1  # seconds

@@ -67,7 +67,7 @@ class Button(VariableListener, SimulatorVariableValueProvider, StateVariableValu
             CONFIG_KW.INTERNAL_KEY.value, self.index
         )  # internal key, mostly equal to index, but not always. Index is for users, _key is for this software.
 
-        self._definition = self.deck.deck_type.get_button_definition(self.index)  # kind of meta data capabilties of button
+        self._definition = self.deck.deck_type.get_button_definition(self.index)  # kind of meta data capabilities of button
         if self._definition is None:
             logger.warning(f"button {self.name}: no definition")
 
@@ -79,7 +79,7 @@ class Button(VariableListener, SimulatorVariableValueProvider, StateVariableValu
                 self.num_index = idxnum[0]
 
         self.mosaic = self._definition.is_tile()
-        self._part_of_multi = False
+        self._parent = None
 
         # # Logging level
         # self.logging_level = config.get("logging-level", "INFO")
@@ -782,17 +782,30 @@ class Button(VariableListener, SimulatorVariableValueProvider, StateVariableValu
         to ask to the button and render it.
         """
         if self.deck is not None:
-            if self.on_current_page() and not self.mosaic and not self._part_of_multi:
-                # Mosaic and buttons parts of a multi-buttons cannot take the initiative to render themselves.
-                # Instruction to render has to come from "parent" button.
-                try:
-                    self.deck.render(self)
-                    logger.log(SPAM_LEVEL, f"RENDER {self.name} ({self.value})")
-                except:
-                    logger.warning(f"button {self.name}: problem during rendering", exc_info=True)
-                    return
-                # self.inc(COCKPITDECKS_INTVAR.BUTTON_RENDERS.value, cascade=False)
-                logger.debug(f"button {self.name} rendered")
+            if self.on_current_page():
+                if not self.mosaic and self._parent is None:
+                    # Mosaic and buttons parts of a multi-buttons cannot take the initiative to render themselves.
+                    # Instruction to render has to come from "parent" button.
+                    try:
+                        self.deck.render(self)
+                        logger.log(SPAM_LEVEL, f"RENDER {self.name} ({self.value})")
+                    except:
+                        logger.warning(f"button {self.name}: problem during rendering", exc_info=True)
+                        return
+                    # self.inc(COCKPITDECKS_INTVAR.BUTTON_RENDERS.value, cascade=False)
+                    logger.debug(f"button {self.name} rendered")
+                else:
+                    if self.mosaic:
+                        if self._parent is not None:
+                            logger.debug(f"button {self.name} on mosaic, rendering mosaic..")
+                            self._parent.render()
+                            logger.debug("..mosaic rendered")
+                        else:
+                            logger.warning(f"button {self.name} on mosaic, but parent is None?")
+                    elif self._parent is not None:
+                        logger.warning(f"button {self.name} not on mosaic, has parent")
+                        self._parent.render()
+                        logger.debug("..parent rendered")
             else:
                 logger.debug(f"button {self.name} not on current page")
         else:
@@ -804,7 +817,8 @@ class Button(VariableListener, SimulatorVariableValueProvider, StateVariableValu
         """
         # self.inc(COCKPITDECKS_INTVAR.BUTTON_CLEAN.value, cascade=False)
         self.previous_value = None  # this will provoke a refresh of the value on data reload
-        self._representation.clean()
+        if not self.mosaic:
+            self._representation.clean()
 
 
 class ButtonInstruction(Instruction):
