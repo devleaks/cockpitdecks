@@ -125,24 +125,28 @@ class ButtonValidator(cerberus.Validator):
         if activation != "none":
             with_activation = dict_schema(SCHEMA_BUTTON | self.cockpit.all_activations[activation].SCHEMA)
             # self.allow_unknown = False
-            part2 = False
-            try:
-                v2 = cerberus.Validator(schema=with_activation, allow_unknown=allow_unknown)
-                part2 = v2.validate(document=button)
-                if not part2:
-                    logger.warning(f"button config {button_full_name}: ACTIVATION does not validate schema {activation}")
-                    logger.warning(v2.errors)
+            if with_activation is not None and len(with_activation) > 0:
+                part2 = False
+                try:
+                    v2 = cerberus.Validator(schema=with_activation, allow_unknown=allow_unknown)
+                    part2 = v2.validate(document=button)
+                    if not part2:
+                        logger.warning(f"button config {button_full_name}: ACTIVATION does not validate schema {activation}")
+                        logger.warning(v2.errors)
+                        pprint({"button": button})
+                        pprint({activation: with_activation})
+                        logger.warning(f"<<<<< activation {activation} validated with errors")
+                        return False
+                    logger.debug(f"button {button_full_name} validate activation {activation} schema")
+                except:
+                    logger.error(f"button config {button_full_name} ACTIVATION {activation} validate error", exc_info=True)
                     pprint({"button": button})
                     pprint({activation: with_activation})
                     logger.warning(f"<<<<< activation {activation} validated with errors")
                     return False
-                logger.debug(f"button {button_full_name} validate activation {activation} schema")
-            except:
-                logger.error(f"button config {button_full_name} ACTIVATION {activation} validate error", exc_info=True)
-                pprint({"button": button})
-                pprint({activation: with_activation})
-                logger.warning(f"<<<<< activation {activation} validated with errors")
-                return False
+            else:
+                logger.warning(f"button config {button_full_name} ACTIVATION has no schema")
+
 
         # 3. Button representation
         if representation == "none":
@@ -171,7 +175,7 @@ class ButtonValidator(cerberus.Validator):
         #         # print(">>>", button_representation)
         #         # At one point, rewrite all representation schema like representayion_name: dict
 
-        if len(representation_schema) == 0:
+        if representation_schema is None or len(representation_schema) == 0:
             logger.warning(f"button config {button_full_name} REPRESENTATION has no schema")
             return True
 
