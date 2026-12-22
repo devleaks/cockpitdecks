@@ -483,20 +483,20 @@ class IconText(IconColor):
         self._text = None
         if text_config is not None:
             self._text = TextWithVariables(owner=button, config=text_config, prefix=CONFIG_KW.TEXT.value)
-
-            self.bg_texture = self._text._config.get("text-bg-texture")
-            self.bg_color = self._text._config.get("text-bg-color")
             self.notify = self._text._config.get("text-notify")
 
+        # This sets self.icon_color and self.icon_texture from defaults
         IconColor.__init__(self, button=button)
 
-        # Overwrite icon-* with text-bg-*
+        # We overwrite icon-* with text-bg-* values if any
+        self.bg_color = self.get_attribute("text-bg-color", default=None)
         if self.bg_color is not None:
             self.icon_color = convert_color(self.bg_color)
             self.icon_texture = None  # if there is a color, we do not use the texture, unless explicitely supplied
-
-        if self.bg_texture is not None:
-            self.icon_texture = self.bg_texture
+        else:
+            self.bg_texture = self.get_attribute("text-bg-texture", default=None)
+            if self.bg_texture is not None:
+                self.icon_texture = self.bg_texture
 
     def get_variables(self) -> set:
         datarefs = set()
@@ -573,15 +573,17 @@ class MultiTexts(IconText):
             return None
         if self.num_texts > 0:
             self._text = self._multi_texts[value % self.num_texts]
-
-            self.bg_texture = self._text._config.get("text-bg-texture")
-            self.bg_color = self._text._config.get("text-bg-color")
             self.notify = self._text._config.get("text-notify")
+
+            # We overwrite icon-* with text-bg-* values if any
+            self.bg_color = self.get_attribute("text-bg-color", default=None)
             if self.bg_color is not None:
                 self.icon_color = convert_color(self.bg_color)
                 self.icon_texture = None  # if there is a color, we do not use the texture, unless explicitely supplied
-            if self.bg_texture is not None:
-                self.icon_texture = self.bg_texture
+            else:
+                self.bg_texture = self.get_attribute("text-bg-texture", default=None)
+                if self.bg_texture is not None:
+                    self.icon_texture = self.bg_texture
 
             return super().render()
         else:
